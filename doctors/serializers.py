@@ -17,3 +17,19 @@ class DoctorSerializer(serializers.ModelSerializer):
             "license_number",
             "address"
         ]
+        
+class DoctorSearchSerializer(
+    serializers.ModelSerializer
+):
+
+    class Meta:
+
+        model = Doctor
+
+        fields = [
+            "id",
+            "full_name",
+            "specialization",
+            "hospital_name",
+            "experience_years"
+        ]

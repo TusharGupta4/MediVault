@@ -6,10 +6,12 @@ from rest_framework.permissions import IsAuthenticated
 from authentication.models import User
 from .models import (
     EmergencyContact,
+    EmergencyContactRemovalRequest,
     EmergencyContactRequest
 )
 from .serializers import (
     EmergencyContactPatientSerializer,
+    EmergencyContactRemovalRequestSerializer,
     EmergencyContactRequestSerializer,
     IncomingEmergencyRequestSerializer,
     PatientEmergencyContactSerializer
@@ -200,7 +202,8 @@ class EmergencyContactRequestDetailView(
         return Response(
             serializer.data
         )
-        
+
+#purpose to show in every patient profile their emergency contact and patient who has added them as emergency contact        
 class EmergencyContactView(APIView):
 
     permission_classes = [IsAuthenticated]
@@ -237,5 +240,192 @@ class EmergencyContactView(APIView):
             {
                 "my_emergency_contacts": my_contacts,
                 "patients_who_added_me": patients_added_me
+            }
+        )
+        
+class EmergencyContactRemovalRequestView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+
+        try:
+
+            emergency_contact = EmergencyContact.objects.get(
+                id=request.data.get("emergency_contact_id"),
+                contact_user=request.user
+            )
+
+        except EmergencyContact.DoesNotExist:
+
+            return Response(
+                {
+                    "error": "Emergency contact not found"
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        already_pending = (
+            EmergencyContactRemovalRequest.objects.filter(
+                emergency_contact=emergency_contact,
+                status="PENDING"
+            ).exists()
+        )
+
+        if already_pending:
+
+            return Response(
+                {
+                    "error": "Removal request already pending"
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        removal_request = (
+            EmergencyContactRemovalRequest.objects.create(
+                emergency_contact=emergency_contact
+            )
+        )
+
+        serializer = (
+            EmergencyContactRemovalRequestSerializer(
+                removal_request
+            )
+        )
+
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED
+        )
+        
+class EmergencyContactRemovalRequestListView(
+    APIView
+):
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        if not hasattr(
+            request.user,
+            "patient_profile"
+        ):
+
+            return Response(
+                {
+                    "error": "Only patients can view requests"
+                },
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        requests = (
+            EmergencyContactRemovalRequest.objects.filter(
+                emergency_contact__patient=
+                request.user.patient_profile,
+                status="PENDING"
+            )
+        )
+
+        serializer = (
+            EmergencyContactRemovalRequestSerializer(
+                requests,
+                many=True
+            )
+        )
+
+        return Response(
+            serializer.data
+        )
+        
+class EmergencyContactRemovalRequestDetailView(
+    APIView
+):
+
+    permission_classes = [IsAuthenticated]
+
+    def patch(self, request, pk):
+
+        try:
+
+            removal_request = (
+                EmergencyContactRemovalRequest.objects.get(
+                    id=pk,
+                    emergency_contact__patient=
+                    request.user.patient_profile
+                )
+            )
+
+        except EmergencyContactRemovalRequest.DoesNotExist:
+
+            return Response(
+                {
+                    "error": "Request not found"
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        new_status = request.data.get(
+            "status"
+        )
+
+        if new_status not in [
+            "APPROVED",
+            "REJECTED"
+        ]:
+
+            return Response(
+                {
+                    "error": "Invalid status"
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
+        removal_request.status = new_status
+
+        removal_request.save()
+
+        if new_status == "APPROVED":
+
+            removal_request.emergency_contact.delete()
+
+        serializer = (
+            EmergencyContactRemovalRequestSerializer(
+                removal_request
+            )
+        )
+
+        return Response(
+            serializer.data
+        )
+        
+class EmergencyContactDeleteView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def delete(self, request, pk):
+
+        try:
+
+            emergency_contact = (
+                EmergencyContact.objects.get(
+                    id=pk,
+                    patient=request.user.patient_profile
+                )
+            )
+
+        except EmergencyContact.DoesNotExist:
+
+            return Response(
+                {
+                    "error": "Emergency contact not found"
+                },
+                status=status.HTTP_404_NOT_FOUND
+            )
+
+        emergency_contact.delete()
+
+        return Response(
+            {
+                "message": "Emergency contact removed"
             }
         )

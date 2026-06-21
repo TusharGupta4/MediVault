@@ -138,6 +138,15 @@ class PatientSearchView(APIView):
             "q",
             ""
         )
+        
+        if not query:
+
+            return Response(
+                {
+                    "error": "Search query is required"
+                },
+                status=status.HTTP_400_BAD_REQUEST
+            )
 
         patients = Patient.objects.filter(
             Q(full_name__icontains=query) |

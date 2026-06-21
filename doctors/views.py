@@ -4,7 +4,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 
 from .models import Doctor
-from .serializers import DoctorSerializer
+from .serializers import DoctorSearchSerializer, DoctorSerializer
 
 
 class DoctorProfileView(APIView):
@@ -66,4 +66,50 @@ class DoctorProfileView(APIView):
         return Response(
             serializer.errors,
             status=status.HTTP_400_BAD_REQUEST
+        )
+        
+class DoctorSearchView(APIView):
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+
+        if request.user.role != "PATIENT":
+
+            return Response(
+                {
+                    "error": "Only patients can search doctors"
+                },
+                status=status.HTTP_403_FORBIDDEN
+            )
+
+        doctors = Doctor.objects.all()
+
+        name = request.query_params.get(
+            "name"
+        )
+
+        specialization = request.query_params.get(
+            "specialization"
+        )
+
+        if name:
+
+            doctors = doctors.filter(
+                full_name__icontains=name
+            )
+
+        if specialization:
+
+            doctors = doctors.filter(
+                specialization=specialization
+            )
+
+        serializer = DoctorSearchSerializer(
+            doctors,
+            many=True
+        )
+
+        return Response(
+            serializer.data
         )
